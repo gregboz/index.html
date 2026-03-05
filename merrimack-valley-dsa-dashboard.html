@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Merrimack Valley DSA - Membership Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #f0f2f5;
+    color: #1a1a2e;
+    line-height: 1.5;
+  }
+  .header {
+    background: linear-gradient(135deg, #b71c1c 0%, #880e0e 100%);
+    color: white;
+    padding: 28px 40px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .header svg { flex-shrink: 0; }
+  .header h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.3px; }
+  .header p { font-size: 14px; opacity: 0.85; margin-top: 2px; }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    padding: 24px 40px 0;
+  }
+  .kpi {
+    background: white;
+    border-radius: 12px;
+    padding: 20px 24px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .kpi .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: #666; font-weight: 600; }
+  .kpi .value { font-size: 36px; font-weight: 800; color: #b71c1c; margin-top: 4px; }
+  .kpi .sub { font-size: 12px; color: #888; margin-top: 2px; }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 16px 40px;
+  }
+  .card {
+    background: white;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .card h2 { font-size: 16px; font-weight: 700; margin-bottom: 16px; color: #333; }
+  .full-width { grid-column: 1 / -1; }
+  .map-container { position: relative; width: 100%; }
+  .map-container svg { width: 100%; height: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 12px; border-bottom: 2px solid #e0e0e0; font-weight: 700; color: #555; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  td { padding: 7px 12px; border-bottom: 1px solid #f0f0f0; }
+  tr:hover td { background: #fafafa; }
+  .bar-cell { display: flex; align-items: center; gap: 8px; }
+  .bar { height: 18px; background: linear-gradient(90deg, #b71c1c, #e53935); border-radius: 3px; min-width: 4px; transition: width 0.6s ease; }
+  .pct { font-size: 11px; color: #888; min-width: 36px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 600;
+  }
+  .badge-high { background: #ffebee; color: #b71c1c; }
+  .badge-med { background: #fff3e0; color: #e65100; }
+  .badge-low { background: #e8f5e9; color: #2e7d32; }
+  .region-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 10px; font-weight: 600;
+  }
+  .region-gl { background: #e3f2fd; color: #1565c0; }
+  .region-glaw { background: #fce4ec; color: #ad1457; }
+  .region-mns { background: #e8f5e9; color: #2e7d32; }
+  .chart-wrap { position: relative; max-width: 320px; margin: 0 auto; }
+  .legend-list { margin-top: 12px; columns: 2; font-size: 12px; }
+  .legend-list li { list-style: none; padding: 2px 0; display: flex; align-items: center; gap: 6px; break-inside: avoid; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .footer { text-align: center; padding: 20px 40px; font-size: 11px; color: #999; }
+
+  .map-tooltip {
+    position: absolute; background: rgba(0,0,0,0.85); color: white;
+    padding: 8px 12px; border-radius: 6px; font-size: 12px;
+    pointer-events: none; display: none; z-index: 10;
+    white-space: nowrap; line-height: 1.4;
+  }
+
+  .zip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; font-size: 12px; }
+  .zip-item { background: #fafafa; padding: 5px 8px; border-radius: 6px; display: flex; justify-content: space-between; }
+  .zip-item .z { font-weight: 600; color: #555; }
+  .zip-item .c { font-weight: 800; color: #b71c1c; }
+
+  /* Sub-region summary cards */
+  .region-summary {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  }
+  .region-card {
+    border-radius: 10px; padding: 16px 20px; text-align: center;
+  }
+  .region-card.gl { background: linear-gradient(135deg, #e3f2fd, #bbdefb); border: 1px solid #90caf9; }
+  .region-card.glaw { background: linear-gradient(135deg, #fce4ec, #f8bbd0); border: 1px solid #f48fb1; }
+  .region-card.mns { background: linear-gradient(135deg, #e8f5e9, #c8e6c9); border: 1px solid #a5d6a7; }
+  .region-card h3 { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .region-card .rval { font-size: 32px; font-weight: 800; }
+  .region-card.gl .rval { color: #1565c0; }
+  .region-card.glaw .rval { color: #ad1457; }
+  .region-card.mns .rval { color: #2e7d32; }
+  .region-card .rsub { font-size: 11px; color: #666; margin-top: 2px; }
+  .region-card .rcities { font-size: 10px; color: #888; margin-top: 6px; line-height: 1.4; }
+
+  @media (max-width: 800px) {
+    .kpi-row { grid-template-columns: repeat(2, 1fr); }
+    .grid { grid-template-columns: 1fr; }
+    .region-summary { grid-template-columns: 1fr; }
+    .header { padding: 20px; }
+    .kpi-row, .grid { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+    <circle cx="24" cy="24" r="24" fill="rgba(255,255,255,0.15)"/>
+    <path d="M14 18 L24 12 L34 18 L34 30 L24 36 L14 30Z" stroke="white" stroke-width="2" fill="none"/>
+    <path d="M24 20 L24 28 M20 24 L28 24" stroke="white" stroke-width="2"/>
+  </svg>
+  <div>
+    <h1>Merrimack Valley DSA - Membership Dashboard</h1>
+    <p>Boston DSA Chapter &middot; Neighborhood Group Overview &middot; Updated March 2026</p>
+  </div>
+</div>
+
+<div class="kpi-row" id="kpi-row"></div>
+
+<div class="grid">
+
+  <!-- Sub-region summary -->
+  <div class="card full-width">
+    <h2>Membership by Sub-Region</h2>
+    <div class="region-summary" id="regionSummary"></div>
+  </div>
+
+  <!-- Pie chart -->
+  <div class="card">
+    <h2>Members by City</h2>
+    <div class="chart-wrap">
+      <canvas id="pieChart"></canvas>
+    </div>
+    <ul class="legend-list" id="pieLegend"></ul>
+  </div>
+
+  <!-- Bar chart - COMPACT -->
+  <div class="card">
+    <h2>Membership Distribution</h2>
+    <div style="height:280px;">
+      <canvas id="barChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Map -->
+  <div class="card full-width">
+    <h2>Merrimack Valley Map - Members by City &amp; Sub-Region</h2>
+    <p style="font-size:12px;color:#888;margin-bottom:12px;">Shaded zones show sub-regions. Bubble size and color show member count. Hover cities for details.</p>
+    <div class="map-container" id="mapContainer">
+      <div class="map-tooltip" id="mapTooltip"></div>
+      <svg id="mvMap" viewBox="0 0 900 600" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.15"/>
+          </filter>
+        </defs>
+
+        <!-- Background -->
+        <rect x="0" y="0" width="900" height="600" fill="#f8f9fa" rx="8"/>
+
+        <!-- Sub-region shaded zones -->
+        <!-- Greater Lowell zone (blue) -->
+        <path d="M 30 60 L 310 50 L 340 140 L 350 320 L 310 470 L 170 490 L 30 370 Z"
+              fill="#e3f2fd" fill-opacity="0.5" stroke="#90caf9" stroke-width="1.5" stroke-dasharray="6,3" rx="20"/>
+        <text x="170" y="85" text-anchor="middle" font-size="13" fill="#1565c0" font-weight="700" letter-spacing="1">GREATER LOWELL</text>
+
+        <!-- Greater Lawrence zone (pink) -->
+        <path d="M 340 50 L 600 40 L 610 180 L 570 320 L 430 380 L 340 320 Z"
+              fill="#fce4ec" fill-opacity="0.45" stroke="#f48fb1" stroke-width="1.5" stroke-dasharray="6,3"/>
+        <text x="470" y="75" text-anchor="middle" font-size="13" fill="#ad1457" font-weight="700" letter-spacing="1">GREATER LAWRENCE</text>
+
+        <!-- Merrimack North Shore zone (green) -->
+        <path d="M 600 40 L 880 50 L 870 320 L 730 340 L 610 290 L 610 180 Z"
+              fill="#e8f5e9" fill-opacity="0.45" stroke="#a5d6a7" stroke-width="1.5" stroke-dasharray="6,3"/>
+        <text x="745" y="75" text-anchor="middle" font-size="13" fill="#2e7d32" font-weight="700" letter-spacing="1">MERRIMACK NORTH SHORE</text>
+
+        <!-- Rivers -->
+        <path d="M 50 205 Q 130 225, 240 210 Q 330 195, 420 175 Q 520 145, 630 165
+                 Q 700 180, 750 165 Q 810 150, 870 140"
+              stroke="#64b5f6" stroke-width="4" fill="none" opacity="0.45" stroke-linecap="round"/>
+        <text x="460" y="162" font-size="11" fill="#42a5f5" font-style="italic" font-weight="500">Merrimack River</text>
+
+        <!-- Concord River -->
+        <path d="M 250 460 Q 260 390, 255 340 Q 248 280, 240 210"
+              stroke="#64b5f6" stroke-width="2.5" fill="none" opacity="0.35" stroke-linecap="round"/>
+        <text x="225" y="400" font-size="9" fill="#64b5f6" font-style="italic" transform="rotate(-80,225,400)">Concord River</text>
+
+        <!-- Shawsheen River -->
+        <path d="M 420 175 Q 430 240, 435 290 Q 440 340, 410 380"
+              stroke="#64b5f6" stroke-width="1.5" fill="none" opacity="0.3" stroke-linecap="round"/>
+        <text x="455" y="310" font-size="8" fill="#64b5f6" font-style="italic" transform="rotate(-85,455,310)">Shawsheen River</text>
+
+        <!-- I-93 highway -->
+        <path d="M 380 50 Q 370 120, 355 200 Q 330 300, 290 400 Q 270 450, 250 500"
+              stroke="#bdbdbd" stroke-width="2.5" fill="none" stroke-dasharray="8,4" opacity="0.6"/>
+        <rect x="340" y="110" width="28" height="16" rx="3" fill="#bdbdbd" opacity="0.7"/>
+        <text x="354" y="122" font-size="9" fill="white" text-anchor="middle" font-weight="700">93</text>
+
+        <!-- I-495 highway -->
+        <path d="M 160 60 Q 120 150, 100 250 Q 85 340, 100 420 Q 120 470, 180 500"
+              stroke="#bdbdbd" stroke-width="2.5" fill="none" stroke-dasharray="8,4" opacity="0.6"/>
+        <rect x="78" y="290" width="34" height="16" rx="3" fill="#bdbdbd" opacity="0.7"/>
+        <text x="95" y="302" font-size="9" fill="white" text-anchor="middle" font-weight="700">495</text>
+
+        <!-- Rte 495 east arc -->
+        <path d="M 180 500 Q 300 490, 400 420 Q 480 370, 530 310"
+              stroke="#bdbdbd" stroke-width="2" fill="none" stroke-dasharray="8,4" opacity="0.5"/>
+
+        <!-- I-95 -->
+        <path d="M 680 50 Q 670 120, 660 200 Q 640 290, 610 350"
+              stroke="#bdbdbd" stroke-width="2" fill="none" stroke-dasharray="8,4" opacity="0.5"/>
+        <rect x="650" y="200" width="28" height="16" rx="3" fill="#bdbdbd" opacity="0.7"/>
+        <text x="664" y="212" font-size="9" fill="white" text-anchor="middle" font-weight="700">95</text>
+
+        <!-- Town boundary hints (subtle rectangles) -->
+        <g opacity="0.12" stroke="#999" stroke-width="0.5" fill="none">
+          <!-- Lowell -->
+          <rect x="180" y="185" width="120" height="80" rx="4"/>
+          <!-- Lawrence -->
+          <rect x="390" y="155" width="100" height="70" rx="4"/>
+          <!-- Haverhill -->
+          <rect x="510" y="90" width="110" height="80" rx="4"/>
+        </g>
+
+        <!-- Atlantic Ocean hint -->
+        <path d="M 875 50 L 875 350" stroke="#90caf9" stroke-width="0" fill="none"/>
+        <text x="880" y="200" font-size="10" fill="#90caf9" font-style="italic" writing-mode="tb" letter-spacing="3">ATLANTIC</text>
+
+        <!-- City bubbles rendered by JS -->
+        <g id="cityBubbles"></g>
+
+        <!-- Legend -->
+        <g transform="translate(30, 520)">
+          <text font-size="11" fill="#666" font-weight="600">BUBBLE SIZE = MEMBER COUNT</text>
+          <circle cx="10" cy="28" r="6" fill="#ffcdd2" stroke="#b71c1c" stroke-width="1"/>
+          <text x="22" y="32" font-size="10" fill="#888">1-3</text>
+          <circle cx="80" cy="28" r="10" fill="#ef9a9a" stroke="#b71c1c" stroke-width="1"/>
+          <text x="96" y="32" font-size="10" fill="#888">4-7</text>
+          <circle cx="160" cy="28" r="15" fill="#e57373" stroke="#b71c1c" stroke-width="1"/>
+          <text x="180" y="32" font-size="10" fill="#888">8-12</text>
+          <circle cx="250" cy="28" r="22" fill="#c62828" stroke="#b71c1c" stroke-width="1" opacity="0.8"/>
+          <text x="278" y="32" font-size="10" fill="#888">13+</text>
+
+          <!-- Region legend -->
+          <rect x="380" y="16" width="14" height="14" rx="3" fill="#e3f2fd" stroke="#90caf9" stroke-width="1"/>
+          <text x="400" y="28" font-size="10" fill="#1565c0" font-weight="600">Greater Lowell</text>
+          <rect x="510" y="16" width="14" height="14" rx="3" fill="#fce4ec" stroke="#f48fb1" stroke-width="1"/>
+          <text x="530" y="28" font-size="10" fill="#ad1457" font-weight="600">Greater Lawrence</text>
+          <rect x="660" y="16" width="14" height="14" rx="3" fill="#e8f5e9" stroke="#a5d6a7" stroke-width="1"/>
+          <text x="680" y="28" font-size="10" fill="#2e7d32" font-weight="600">Merrimack North Shore</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Membership table -->
+  <div class="card full-width">
+    <h2>Membership by City - Detailed Table</h2>
+    <table id="memberTable">
+      <thead>
+        <tr>
+          <th style="width:30px">#</th>
+          <th>City</th>
+          <th>Sub-Region</th>
+          <th style="width:70px">Members</th>
+          <th style="width:90px">% of Total</th>
+          <th>Distribution</th>
+          <th style="width:80px">Density</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <!-- Zip code breakdown -->
+  <div class="card full-width">
+    <h2>Members by ZIP Code (5-digit)</h2>
+    <div class="zip-grid" id="zipGrid"></div>
+  </div>
+</div>
+
+<div class="footer">
+  Merrimack Valley DSA &middot; Boston DSA Chapter &middot; Dashboard generated March 2026 &middot; 129 members in good standing
+</div>
+
+<script>
+// ===== DATA =====
+const rawData = [
+  {city:"Amesbury",zip:"01913",count:9},
+  {city:"Andover",zip:"01810",count:9},
+  {city:"Billerica",zip:"01821",count:4},
+  {city:"Billerica (N)",zip:"01862",count:5},
+  {city:"Chelmsford",zip:"01824",count:7},
+  {city:"Chelmsford",zip:"01863",count:1},
+  {city:"Dracut",zip:"01826",count:5},
+  {city:"Groveland",zip:"01834",count:1},
+  {city:"Haverhill",zip:"01830",count:6},
+  {city:"Haverhill",zip:"01832",count:2},
+  {city:"Haverhill",zip:"01835",count:1},
+  {city:"Lawrence",zip:"01840",count:1},
+  {city:"Lawrence",zip:"01841",count:2},
+  {city:"Lawrence",zip:"01843",count:5},
+  {city:"Lowell",zip:"01850",count:3},
+  {city:"Lowell",zip:"01851",count:6},
+  {city:"Lowell",zip:"01852",count:10},
+  {city:"Lowell",zip:"01854",count:7},
+  {city:"Lowell",zip:"01826",count:1},
+  {city:"Merrimac",zip:"01860",count:1},
+  {city:"Methuen",zip:"01844",count:9},
+  {city:"Newburyport",zip:"01950",count:6},
+  {city:"North Andover",zip:"01845",count:5},
+  {city:"Rowley",zip:"01969",count:1},
+  {city:"Salisbury",zip:"01952",count:3},
+  {city:"Tewksbury",zip:"01876",count:5},
+  {city:"Tyngsboro",zip:"01879",count:1},
+  {city:"Westford",zip:"01886",count:9},
+  {city:"Wilmington",zip:"01887",count:2}
+];
+
+// Sub-region assignments
+const regionMap = {
+  "Lowell": "Greater Lowell",
+  "Chelmsford": "Greater Lowell",
+  "Westford": "Greater Lowell",
+  "Billerica": "Greater Lowell",
+  "Billerica (N)": "Greater Lowell",
+  "Tewksbury": "Greater Lowell",
+  "Dracut": "Greater Lowell",
+  "Tyngsboro": "Greater Lowell",
+  "Wilmington": "Greater Lowell",
+  "Lawrence": "Greater Lawrence",
+  "Methuen": "Greater Lawrence",
+  "Andover": "Greater Lawrence",
+  "North Andover": "Greater Lawrence",
+  "Haverhill": "Greater Lawrence",
+  "Groveland": "Greater Lawrence",
+  "Amesbury": "Merrimack North Shore",
+  "Salisbury": "Merrimack North Shore",
+  "Newburyport": "Merrimack North Shore",
+  "Merrimac": "Merrimack North Shore",
+  "Rowley": "Merrimack North Shore"
+};
+
+const regionColors = {
+  "Greater Lowell": { bg: "#e3f2fd", text: "#1565c0", cls: "gl" },
+  "Greater Lawrence": { bg: "#fce4ec", text: "#ad1457", cls: "glaw" },
+  "Merrimack North Shore": { bg: "#e8f5e9", text: "#2e7d32", cls: "mns" }
+};
+
+// Aggregate by city
+const cityMapData = {};
+rawData.forEach(d => {
+  const c = d.city === "Billerica (N)" ? "Billerica" : d.city;
+  cityMapData[c] = (cityMapData[c] || 0) + d.count;
+});
+const cities = Object.entries(cityMapData).sort((a,b) => b[1] - a[1]);
+const totalMembers = cities.reduce((s,c) => s + c[1], 0);
+const totalCities = cities.length;
+
+// Aggregate by zip
+const zipMapData = {};
+rawData.forEach(d => { zipMapData[d.zip] = (zipMapData[d.zip] || 0) + d.count; });
+const zips = Object.entries(zipMapData).sort((a,b) => b[1] - a[1]);
+
+// Aggregate by region
+const regionTotals = {};
+cities.forEach(([city, count]) => {
+  const r = regionMap[city] || "Unknown";
+  if (!regionTotals[r]) regionTotals[r] = { total: 0, cities: [] };
+  regionTotals[r].total += count;
+  regionTotals[r].cities.push(city);
+});
+
+// ===== KPIs =====
+const kpis = [
+  { label: "Total Members", value: totalMembers, sub: "Members in good standing" },
+  { label: "Cities Covered", value: totalCities, sub: "Across Merrimack Valley" },
+  { label: "Largest City", value: cities[0][0], sub: cities[0][1] + " members (" + (cities[0][1]/totalMembers*100).toFixed(1) + "%)" },
+  { label: "ZIP Codes", value: zips.length, sub: "Unique 5-digit ZIPs" }
+];
+const kpiRow = document.getElementById('kpi-row');
+kpis.forEach(k => {
+  const d = document.createElement('div');
+  d.className = 'kpi';
+  d.innerHTML = '<div class="label">'+k.label+'</div><div class="value">'+k.value+'</div><div class="sub">'+k.sub+'</div>';
+  kpiRow.appendChild(d);
+});
+
+// ===== REGION SUMMARY =====
+const regionOrder = ["Greater Lowell", "Greater Lawrence", "Merrimack North Shore"];
+const regionSummary = document.getElementById('regionSummary');
+regionOrder.forEach(r => {
+  const data = regionTotals[r];
+  const rc = regionColors[r];
+  const pct = (data.total / totalMembers * 100).toFixed(1);
+  const d = document.createElement('div');
+  d.className = 'region-card ' + rc.cls;
+  d.innerHTML = '<h3>' + r + '</h3>' +
+    '<div class="rval">' + data.total + '</div>' +
+    '<div class="rsub">' + pct + '% of membership &middot; ' + data.cities.length + ' cities</div>' +
+    '<div class="rcities">' + data.cities.join(', ') + '</div>';
+  regionSummary.appendChild(d);
+});
+
+// ===== COLORS =====
+const palette = [
+  '#b71c1c','#c62828','#d32f2f','#e53935','#ef5350',
+  '#f44336','#e57373','#ef9a9a','#ffcdd2','#ffebee',
+  '#ff8a80','#ff5252','#ff1744','#d50000',
+  '#e65100','#f57c00','#ff9800','#ffb74d',
+  '#880e4f','#ad1457','#c2185b','#e91e63'
+];
+
+// ===== PIE CHART =====
+const pieCtx = document.getElementById('pieChart').getContext('2d');
+new Chart(pieCtx, {
+  type: 'doughnut',
+  data: {
+    labels: cities.map(c => c[0]),
+    datasets: [{
+      data: cities.map(c => c[1]),
+      backgroundColor: palette.slice(0, cities.length),
+      borderWidth: 2,
+      borderColor: '#fff'
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: function(ctx) {
+            const v = ctx.parsed;
+            const pct = (v / totalMembers * 100).toFixed(1);
+            return ' ' + ctx.label + ': ' + v + ' (' + pct + '%)';
+          }
+        }
+      }
+    },
+    cutout: '55%'
+  }
+});
+
+const legendList = document.getElementById('pieLegend');
+cities.forEach((c, i) => {
+  const li = document.createElement('li');
+  li.innerHTML = '<span class="legend-dot" style="background:'+palette[i]+'"></span>' + c[0] + ' (' + c[1] + ')';
+  legendList.appendChild(li);
+});
+
+// ===== BAR CHART (COMPACT) =====
+// Only show top 10 + "Other" to keep it short
+const top10 = cities.slice(0, 10);
+const otherCount = cities.slice(10).reduce((s,c) => s + c[1], 0);
+const barLabels = top10.map(c => c[0]);
+const barValues = top10.map(c => c[1]);
+if (otherCount > 0) {
+  barLabels.push('Other (' + (cities.length - 10) + ' cities)');
+  barValues.push(otherCount);
+}
+
+const barCtx = document.getElementById('barChart').getContext('2d');
+new Chart(barCtx, {
+  type: 'bar',
+  data: {
+    labels: barLabels,
+    datasets: [{
+      label: 'Members',
+      data: barValues,
+      backgroundColor: barLabels.map((_, i) => i < 10 ? palette[i % palette.length] : '#bdbdbd'),
+      borderRadius: 4,
+      borderSkipped: false
+    }]
+  },
+  options: {
+    indexAxis: 'y',
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: function(ctx) { return ' ' + ctx.parsed.x + ' members (' + (ctx.parsed.x/totalMembers*100).toFixed(1) + '%)'; }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { stepSize: 5 } },
+      y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+    }
+  }
+});
+
+// ===== TABLE =====
+const tbody = document.getElementById('tableBody');
+cities.forEach((c, i) => {
+  const pct = (c[1] / totalMembers * 100).toFixed(1);
+  const maxCount = cities[0][1];
+  const barW = (c[1] / maxCount * 100).toFixed(0);
+  let badge = 'low', badgeLabel = 'Small';
+  if (c[1] >= 10) { badge = 'high'; badgeLabel = 'Large'; }
+  else if (c[1] >= 5) { badge = 'med'; badgeLabel = 'Mid'; }
+  const region = regionMap[c[0]] || "Unknown";
+  const rc = regionColors[region] || { cls: "gl" };
+
+  const tr = document.createElement('tr');
+  tr.innerHTML =
+    '<td style="color:#999">' + (i + 1) + '</td>' +
+    '<td style="font-weight:600">' + c[0] + '</td>' +
+    '<td><span class="region-badge region-' + rc.cls + '">' + region + '</span></td>' +
+    '<td style="font-weight:700;color:#b71c1c">' + c[1] + '</td>' +
+    '<td>' + pct + '%</td>' +
+    '<td><div class="bar-cell"><div class="bar" style="width:' + barW + '%"></div><span class="pct">' + pct + '%</span></div></td>' +
+    '<td><span class="badge badge-' + badge + '">' + badgeLabel + '</span></td>';
+  tbody.appendChild(tr);
+});
+
+// ===== ZIP GRID =====
+const zipGrid = document.getElementById('zipGrid');
+zips.forEach(z => {
+  const d = document.createElement('div');
+  d.className = 'zip-item';
+  d.innerHTML = '<span class="z">' + z[0] + '</span><span class="c">' + z[1] + '</span>';
+  zipGrid.appendChild(d);
+});
+
+// ===== MAP =====
+const cityCoords = {
+  "Tyngsboro":     {x: 140, y: 115},
+  "Dracut":        {x: 255, y: 130},
+  "Lowell":        {x: 240, y: 220},
+  "Chelmsford":    {x: 145, y: 235},
+  "Westford":      {x: 90, y: 320},
+  "Tewksbury":     {x: 280, y: 330},
+  "Billerica":     {x: 210, y: 410},
+  "Wilmington":    {x: 300, y: 460},
+  "Andover":       {x: 420, y: 330},
+  "North Andover": {x: 490, y: 240},
+  "Lawrence":      {x: 435, y: 175},
+  "Methuen":       {x: 420, y: 100},
+  "Haverhill":     {x: 560, y: 115},
+  "Groveland":     {x: 565, y: 195},
+  "Merrimac":      {x: 650, y: 135},
+  "Amesbury":      {x: 720, y: 100},
+  "Salisbury":     {x: 790, y: 125},
+  "Newburyport":   {x: 770, y: 200},
+  "Rowley":        {x: 790, y: 275},
+};
+
+const bubbleG = document.getElementById('cityBubbles');
+const tooltip = document.getElementById('mapTooltip');
+const mapContainer = document.getElementById('mapContainer');
+
+cities.forEach(([city, count]) => {
+  const coords = cityCoords[city];
+  if (!coords) return;
+
+  const r = Math.max(10, Math.sqrt(count) * 8);
+  const opacity = 0.35 + (count / cities[0][1]) * 0.55;
+  const region = regionMap[city] || "Greater Lowell";
+
+  // Outer glow
+  const glow = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  glow.setAttribute("cx", coords.x);
+  glow.setAttribute("cy", coords.y);
+  glow.setAttribute("r", r + 4);
+  glow.setAttribute("fill", "rgba(183, 28, 28, 0.08)");
+  glow.setAttribute("stroke", "none");
+  bubbleG.appendChild(glow);
+
+  // Main bubble
+  const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  circle.setAttribute("cx", coords.x);
+  circle.setAttribute("cy", coords.y);
+  circle.setAttribute("r", r);
+  circle.setAttribute("fill", "rgba(183, 28, 28, " + opacity + ")");
+  circle.setAttribute("stroke", "#b71c1c");
+  circle.setAttribute("stroke-width", "1.5");
+  circle.style.cursor = "pointer";
+  circle.style.transition = "r 0.2s, fill 0.2s";
+
+  circle.addEventListener('mouseenter', function(e) {
+    circle.setAttribute("r", r + 4);
+    var svgRect = document.getElementById('mvMap').getBoundingClientRect();
+    var scaleX = svgRect.width / 900;
+    var scaleY = svgRect.height / 600;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (coords.x * scaleX + 24) + 'px';
+    tooltip.style.top = (coords.y * scaleY - 14) + 'px';
+    tooltip.innerHTML = '<strong>' + city + '</strong><br>' +
+      count + ' member' + (count > 1 ? 's' : '') +
+      ' (' + (count/totalMembers*100).toFixed(1) + '%)<br>' +
+      '<span style="opacity:0.7;font-size:11px">' + region + '</span>';
+  });
+  circle.addEventListener('mouseleave', function() {
+    circle.setAttribute("r", r);
+    tooltip.style.display = 'none';
+  });
+  bubbleG.appendChild(circle);
+
+  // Count number inside bubble
+  const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  text.setAttribute("x", coords.x);
+  text.setAttribute("y", coords.y + 4);
+  text.setAttribute("text-anchor", "middle");
+  text.setAttribute("font-size", count >= 10 ? "14" : "12");
+  text.setAttribute("font-weight", "800");
+  text.setAttribute("fill", count >= 8 ? "#fff" : "#b71c1c");
+  text.setAttribute("pointer-events", "none");
+  text.textContent = count;
+  bubbleG.appendChild(text);
+
+  // City name below
+  const nameText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  nameText.setAttribute("x", coords.x);
+  nameText.setAttribute("y", coords.y + r + 15);
+  nameText.setAttribute("text-anchor", "middle");
+  nameText.setAttribute("font-size", count >= 8 ? "11" : "10");
+  nameText.setAttribute("fill", "#444");
+  nameText.setAttribute("font-weight", count >= 8 ? "700" : "500");
+  nameText.setAttribute("pointer-events", "none");
+  nameText.textContent = city;
+  bubbleG.appendChild(nameText);
+});
+</script>
+</body>
+</html>
